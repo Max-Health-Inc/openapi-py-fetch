@@ -9,37 +9,41 @@ import sys
 import urllib.request
 from pathlib import Path
 
-from . import __version__
 from .generator import generate_client_package
+from .version import __version__
 
 
 def _load_spec(source: str) -> dict | None:
-    """Load an OpenAPI spec from a file path or URL."""
-    if source.startswith(("http://", "https://")):
-        try:
-            with urllib.request.urlopen(source, timeout=30) as resp:  # noqa: S310
-                return json.loads(resp.read().decode("utf-8"))
-        except Exception as exc:
-            print(f"[ERROR] Failed to fetch spec from URL: {exc}")
-            return None
-
-    spec_path = Path(source)
-    if not spec_path.exists():
-        print(f"[ERROR] Spec not found: {spec_path}")
+    """Load an OpenAPI JSON spec from a file path or URL; None after printing why it failed."""
+    try:
+        if source.startswith(("http://", "https://")):
+            request = urllib.request.Request(source, headers={"User-Agent": f"openapi-py-fetch/{__version__}"})
+            with urllib.request.urlopen(request, timeout=30) as resp:  # noqa: S310
+                raw = resp.read().decode("utf-8")
+        else:
+            spec_path = Path(source)
+            if not spec_path.exists():
+                print(f"[ERROR] Spec not found: {spec_path}")
+                return None
+            raw = spec_path.read_text(encoding="utf-8")
+        spec = json.loads(raw)
+    except (OSError, ValueError) as exc:
+        print(f"[ERROR] Could not read the spec from {source}: {exc}")
         return None
-
-    with open(spec_path, encoding="utf-8") as f:
-        return json.load(f)
+    if not isinstance(spec, dict):
+        print("[ERROR] The spec is not a JSON object")
+        return None
+    return spec
 
 
 def _validate_spec(spec: dict) -> list[str]:
-    """Validate basic OpenAPI structure. Returns list of error strings."""
+    """Validate basic OpenAPI 3.x structure. Returns list of error strings."""
     errors: list[str] = []
-    if "openapi" not in spec and "swagger" not in spec:
-        errors.append("Missing 'openapi' or 'swagger' key")
-    version = spec.get("openapi", spec.get("swagger", ""))
-    if version and not version.startswith(("2.", "3.")):
-        errors.append(f"Unsupported version: {version}")
+    version = str(spec.get("openapi", ""))
+    if not version:
+        errors.append("Missing 'openapi' key (Swagger 2.0 specs are not supported)")
+    elif not version.startswith("3."):
+        errors.append(f"Only OpenAPI 3.x is supported (found '{version}')")
     if "paths" not in spec and "webhooks" not in spec:
         errors.append("Missing 'paths' or 'webhooks' key")
     return errors
