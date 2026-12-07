@@ -12,8 +12,6 @@ Generator:
 
 from __future__ import annotations
 
-__version__ = "0.2.0"
-
 # Runtime public API
 from .api_client import ApiClient
 from .api_response import ApiResponse
@@ -27,6 +25,7 @@ from .exceptions import (
     OpenApiException,
 )
 from .schema_registry import SchemaRegistry, norm_type
+from .version import __version__
 
 # The runtime names every generated client re-exports from this package.
 RUNTIME_EXPORTS = (
@@ -42,6 +41,7 @@ RUNTIME_EXPORTS = (
 )
 
 __all__ = [
+    "__version__",
     "RUNTIME_EXPORTS",
     "ApiAttributeError",
     "ApiClient",
